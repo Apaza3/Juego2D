@@ -5,48 +5,46 @@ public class ProjectileBehavior : MonoBehaviour {
     private Transform target;
     private Rigidbody2D rb;
     private SpriteRenderer sr;
-
-    [Header("Ajustes de Velocidad")]
-    public float alliedSpeed = 35f;      
     
-    [Header("Ajustes de Curvatura (Grados por segundo)")]
-    public float maxRotationSpeed = 90f; // Cuántos grados puede girar por segundo
+    [Header("Ajustes de Curvatura")]
+    public float speed = 35f;
+    public float rotateSpeed = 5f; // Fuerza de la curva
 
     void Awake() {
         rb = GetComponent<Rigidbody2D>();
         sr = GetComponent<SpriteRenderer>();
+        rb.gravityScale = 0;
     }
 
     public void ReturnToSender(Transform bossTransform) {
         isParried = true;
         target = bossTransform;
-        sr.color = Color.cyan; 
-        
-        // Impulso inicial hacia el jefe
-        Vector2 direction = (target.position - transform.position).normalized;
-        rb.linearVelocity = direction * alliedSpeed;
+        sr.color = Color.cyan;
     }
 
     void FixedUpdate() {
         if (isParried && target != null) {
-            // 1. Calculamos la dirección hacia la que QUEREMOS ir
-            Vector2 desiredDirection = ((Vector2)target.position - rb.position).normalized;
+            // Lógica Semi-Teledirigida: Calculamos la dirección actual al objetivo
+            Vector2 direction = (Vector2)target.position - rb.position;
+            direction.Normalize();
 
-            // 2. Usamos RotateTowards para limitar cuánto puede girar el vector en este frame
-            // Esto evita que el proyectil dé giros en U imposibles
-            float step = maxRotationSpeed * Time.fixedDeltaTime;
-            Vector2 newDirection = Vector3.RotateTowards(rb.linearVelocity.normalized, desiredDirection, step * Mathf.Deg2Rad, 0.0f);
+            // Calculamos el giro (cross product) para orientar el proyectil gradualmente
+            float rotateAmount = Vector3.Cross(direction, transform.up).z;
+            rb.angularVelocity = -rotateAmount * rotateSpeed * 200f;
 
-            // 3. Aplicamos la nueva dirección manteniendo la velocidad constante
-            rb.linearVelocity = newDirection * alliedSpeed;
+            // Aplicamos la velocidad en la nueva dirección
+            rb.linearVelocity = transform.up * speed;
         }
     }
 
-    private void OnCollisionEnter2D(Collision2D collision) {
-        if (!isParried && collision.gameObject.CompareTag("Player")) {
+    private void OnTriggerEnter2D(Collider2D other) {
+        if (!isParried && other.CompareTag("Player")) {
+            other.GetComponent<HealthSystem>()?.TakeDamage(20);
             Destroy(gameObject);
+            Time.timeScale = 1; 
         }
-        else if (isParried && collision.gameObject.CompareTag("Enemy")) {
+        else if (isParried && other.CompareTag("Enemy")) {
+            other.GetComponent<HealthSystem>()?.TakeDamage(25);
             Destroy(gameObject);
         }
     }
